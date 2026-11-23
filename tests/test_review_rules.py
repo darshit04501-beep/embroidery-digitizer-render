@@ -84,29 +84,50 @@ def _ladder():
     return unary_union([box(10, 5, 20, 45), box(2, 5, 3.2, 45), *bars]), bars
 
 
+def _grid():
+    """A body with a thin slanted grid on top (a building's window grid): fill rows crossing the
+    0.8 mm bars leave very short stitches."""
+    from shapely import affinity
+    from shapely.ops import unary_union
+    posts = [box(12 + i * 4, 5, 12.8 + i * 4, 31) for i in range(5)]
+    bars = [affinity.rotate(box(10, 10 + j * 7, 32, 10.8 + j * 7), -10, origin=(10, 10 + j * 7)) for j in range(3)]
+    return unary_union([box(10, 30, 30, 45), *posts, *bars])
+
+
 def test_thread_break_on_thin_parts_of_a_fill_suggests_satin_for_them():
-    shape, bars = _ladder()
-    d = Design(30, 50, [ColorLayer(0, (10, 20, 80), "navy")], [DesignObject(0, shape)])
-    mid = bars[2].centroid  # middle of the third bar
-    assert shape.contains(mid) and not box(10, 5, 20, 45).contains(mid)
-    on_bar = [{"type": "short", "x": mid.x, "y": mid.y, "count": 1}]
-    in_body = [{"type": "short", "x": 15.0, "y": 25.0, "count": 1}]
+    navy = [ColorLayer(0, (10, 20, 80), "navy")]
+    d = Design(40, 50, navy, [DesignObject(0, _grid())])
 
-    def issue(p, risks, design=d):
-        return next(i for i in review_plan(_plan_with(design, p, risks=risks), design, p)["issues"]
-                    if i["code"] == "thread_break")
+    def issue(p, design=d):
+        found = [i for i in review_plan(plan_stitches(design, p), design, p)["issues"] if i["code"] == "thread_break"]
+        return found[0] if found else None
 
-    fix = issue(StitchParams(), on_bar)
+    # measured, not guessed: with the thin parts as satin the shape's spots really go
+    spots = sum(1 for r in plan_stitches(d, StitchParams()).risks if r["type"] in ("short", "stack"))
+    assert spots >= 3
+    assert not [r for r in plan_stitches(d, StitchParams(thin_satin=True)).risks if r["type"] in ("short", "stack")]
+    fix = issue(StitchParams())
     assert fix["change"] == {"thin_satin": True} and fix["fix"] == "Sew thin parts as satin"
-    # not where the spots are: the earlier suggestion
-    assert issue(StitchParams(), in_body)["change"] == {"satin_spacing_mm": 0.45}
-    # already on: nothing to switch on
-    assert "thin_satin" not in issue(StitchParams(thin_satin=True), on_bar).get("change", {})
-    # fill chosen by hand for the shape: its style is respected
-    by_hand = Design(30, 50, [ColorLayer(0, (10, 20, 80), "navy")], [DesignObject(0, shape, stitch_type="fill")])
-    assert issue(StitchParams(), on_bar, by_hand)["change"] == {"satin_spacing_mm": 0.45}
+    assert f"from {spots} to 0" in fix["detail"]
+    # fill chosen by hand for the shape: its style is respected (no thin parts as satin)
+    by_hand = Design(40, 50, navy, [DesignObject(0, _grid(), stitch_type="fill")])
+    assert "thin_satin" not in (issue(StitchParams(), by_hand) or {}).get("change", {})
     # smart stitch reduction off: that stays the first fix
-    assert issue(StitchParams(optimize=False), on_bar)["change"] == {"optimize": True}
+    assert issue(StitchParams(optimize=False))["change"] == {"optimize": True}
+
+
+def test_thin_parts_trial_only_for_shapes_it_changes():
+    from embroidery_app.ai.builtin import _thin_satin_trial
+    navy = [ColorLayer(0, (10, 20, 80), "navy")]
+    plain = Design(40, 50, navy, [DesignObject(0, box(5, 5, 35, 45))])  # nothing thin: it changes nothing
+    spot = [{"type": "short", "x": 20.0, "y": 25.0, "count": 1}]
+    assert _thin_satin_trial(_plan_with(plain, StitchParams(), risks=spot), plain, StitchParams()) is None
+    grid = Design(40, 50, navy, [DesignObject(0, _grid())])
+    plan = plan_stitches(grid, StitchParams())
+    now, after = _thin_satin_trial(plan, grid, StitchParams())
+    assert now >= 3 and after == 0
+    assert _thin_satin_trial(plan, grid, StitchParams(thin_satin=True)) is None  # already on
+    assert _thin_satin_trial(plan, grid, StitchParams()) == (now, after)  # cached, same answer
 
 
 def test_only_the_built_in_review_may_switch_thin_parts_to_satin():
@@ -151,3 +172,28 @@ def test_sewing_order_off_with_many_cuts():
     dots = [DesignObject(0, Point(5 + 5 * (i % 10), 5 + 5 * (i // 10)).buffer(1.0)) for i in range(40)]
     r = _review(_design(*dots, h=40), optimize_order=False)
     assert "Smart sewing order is off" in _titles(r) and r["changes"]["optimize_order"] is True
+
+
+def test_thread_break_and_dense_spot_fixes_stop_at_the_standard_gap():
+    d = _design(DesignObject(0, box(5, 5, 40, 30)))
+    short = [{"type": "short", "x": 20.0, "y": 15.0, "count": 1}]
+    dense = [{"type": "dense", "x": 20.0, "y": 15.0, "count": 1}]
+
+    def thread_break(p, risks):
+        return next(i for i in review_plan(_plan_with(d, p, risks=risks), d, p)["issues"] if i["code"] == "thread_break")
+
+    # closer than standard: one step lighter, never past the standard
+    assert thread_break(StitchParams(satin_spacing_mm=0.3), short)["change"] == {"satin_spacing_mm": 0.35}
+    assert thread_break(StitchParams(satin_spacing_mm=0.38), short)["change"] == {"satin_spacing_mm": 0.4}
+    # at the standard: still reported (Show me), but no setting change that would open gaps
+    at = thread_break(StitchParams(), short)
+    assert "change" not in at and "standard" in at["detail"]
+    # fine 60 wt thread: its own gap (0.35) is the standard, so this fix and "Fine thread with standard
+    # spacing" (which asks for 0.35) never pull against each other
+    fine = review_plan(_plan_with(d, StitchParams(thread_weight=60, satin_spacing_mm=0.35), risks=short), d,
+                       StitchParams(thread_weight=60, satin_spacing_mm=0.35))
+    assert not any(i.get("change", {}).get("satin_spacing_mm") for i in fine["issues"])
+    # dense spots: a thinner fill only up to the fabric's standard
+    assert thread_break(StitchParams(fill_spacing_mm=0.3), dense)["change"] == {"fill_spacing_mm": 0.35}
+    assert "change" not in thread_break(StitchParams(), dense)
+    assert "change" not in thread_break(StitchParams(fabric="cap", fill_spacing_mm=0.38), dense)

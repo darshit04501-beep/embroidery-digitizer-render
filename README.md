@@ -69,8 +69,11 @@ as sheets from the bottom bar. The layout plan and its findings are in `docs/EDI
   lettering colour sewn before a fill it borders). With two or more setting fixes among the important checks,
   *Fix all* applies them as one undo step.
   Fixes aim at the cause and settle: thread-break spots on thin parts of a fill (bars, posts) get *Sew thin parts as
-  satin* (**Thin parts as satin**, below) rather than a lighter satin, and *Thinner fill* for dense stitching never
-  goes past the fabric's standard fill gap, so a fix never opens gaps the fabric shows through.
+  satin* (**Thin parts as satin**, below) rather than a lighter satin, offered only when sewing those shapes with it
+  really removes at least half of the spots (a trial of just those shapes, cached). *Lighter satin* and *Thinner
+  fill* go one step at a time and never past the standard gap (the fabric's; 0.35 mm satin with fine 60 wt
+  thread), so *Fix all* settles and never opens gaps the fabric shows through; at the standard the check stays,
+  with *Show me*.
   The server sends them as `checks` (code, severity, text, actions, change, resize, merge, order); `warnings` stays
   as plain text.
 * **Find a setting** (🔍 next to the preset, or `/`): filters the settings panel to the settings whose name or help
@@ -474,7 +477,8 @@ Rules:
 version for a filled shape with thin parts: window bars, posts, grid lines, thin stems. Fill rows can only
 cross a part that thin with very short stitches (ragged edges, thread breaks). With the option on, the
 parts up to 2.2 mm wide that grow out of or bridge the shape (`planner.thin_parts`) are sewn the way the
-usual rules sew a thin shape on its own (satin along their length, the lettering engine under 2 mm) and
+usual rules sew a thin shape on its own (satin along their length, the lettering engine under 2 mm; wider
+parts get tangled where they meet, so 2.2 mm is the limit) and
 overlap the body by 0.5 mm; the rest of the shape stays one fill in its own direction. Unlike smart direction
 it changes nothing else: wide parts are not turned into satin. Corner slivers, short stubs and specks stay
 with the fill, shapes with a style chosen by hand are left alone, and with the option off (or a shape

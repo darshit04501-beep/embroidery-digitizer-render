@@ -231,12 +231,12 @@ def classify(obj: DesignObject, forced: str, params: StitchParams, satin_angle: 
     return items
 
 
-def thin_parts(poly: Polygon, max_width: float = THIN_PART_MAX_MM) -> list[Polygon]:
-    """Parts of a shape up to ``max_width`` wide that grow out of (or bridge) wider parts:
-    window bars, posts, grid lines. What opening the shape with a disc of that width
-    removes, without rounded-off corners and slivers along curved edges (they touch the
-    body along most of their outline), specks and short stubs."""
-    r = max_width / 2.0
+def thin_parts(poly: Polygon, max_width: float | None = None) -> list[Polygon]:
+    """Parts of a shape up to ``max_width`` (THIN_PART_MAX_MM) wide that grow out of (or
+    bridge) wider parts: window bars, posts, grid lines. What opening the shape with a disc
+    of that width removes, without rounded-off corners and slivers along curved edges (they
+    touch the body along most of their outline), specks and short stubs."""
+    r = (THIN_PART_MAX_MM if max_width is None else max_width) / 2.0
     core = poly.buffer(-r)
     if core.is_empty:
         return []  # thin all over: no body to keep as fill
