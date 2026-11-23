@@ -393,6 +393,46 @@ def ring_adaptive(poly: Polygon, start: Pt, step: float, holes: bool = False) ->
     return pieces
 
 
+def run_adaptive(line: LineString, step: float) -> list[Pt]:
+    """Running stitch along a line by its length, whatever its vertices: stitches of ``step``
+    on straight parts and shorter ones where it bends (within CURVE_TOLERANCE_MM of the line),
+    never shorter than CURVE_MIN_STEP_MM. ``running`` keeps every vertex of the line, so a
+    finely sampled curve (the centre line of a letter stroke) would give a chain of very
+    short stitches; this does not."""
+    length = line.length
+    if length < 1e-6:
+        return []
+    if length < 2 * CURVE_MIN_STEP_MM:
+        return [tuple(line.coords[0][:2]), tuple(line.coords[-1][:2])]  # type: ignore[list-item]
+    n = max(2, math.ceil(length / CURVE_SAMPLE_MM))
+    ts = np.linspace(0.0, length, n + 1)
+    dense = shapely.get_coordinates(shapely.line_interpolate_point(line, ts))
+
+    def long_enough(a: int, b: int) -> bool:  # the stitch itself (a hairpin's is shorter than its arc)
+        return math.hypot(*(dense[b] - dense[a])) >= CURVE_MIN_STEP_MM
+
+    out, i = [0], 0
+    while i < n:
+        best = None
+        for j in range(i + 1, n + 1):
+            if ts[j] - ts[i] > step + 1e-9:
+                break
+            if long_enough(i, j) and _within(dense, i, j, CURVE_TOLERANCE_MM):
+                best = j
+            elif best is not None:
+                break  # the line turned away: stop at the last stitch that kept close
+        if best is None:  # a bend tighter than the shortest stitch: take the shortest stitch
+            best = next((j for j in range(i + 1, n + 1) if long_enough(i, j)), n)
+        if best < n and ts[n] - ts[best] < CURVE_MIN_STEP_MM:
+            # no stitch shorter than the minimum at the end of the line: the rest is shared
+            # between two stitches where both can be long enough, else it is one stitch
+            rest = ts[n] - ts[i]
+            best = int(np.searchsorted(ts, ts[i] + rest / 2)) if rest >= 2 * CURVE_MIN_STEP_MM else n
+        out.append(best)
+        i = best
+    return [(float(dense[k][0]), float(dense[k][1])) for k in out]
+
+
 def _within(pts: np.ndarray, i: int, j: int, tol: float) -> bool:
     """Do the outline points between i and j stay within ``tol`` of the straight stitch i-j?"""
     if j - i < 2:

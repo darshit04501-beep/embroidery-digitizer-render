@@ -13,6 +13,7 @@ from embroidery_app.ai.builtin import clamp_change, review_plan
 from embroidery_app.export import worksheet
 from embroidery_app.export.preview import plan_preview_json
 from embroidery_app.models import STITCH, ColorLayer, Design, DesignObject, StitchParams
+from embroidery_app.stitch import generators as gen
 from embroidery_app.stitch import plan_stitches
 from embroidery_app.stitch import strokes as st
 from embroidery_app.stitch.planner import _tie, classify, describe_objects
@@ -251,3 +252,41 @@ def test_review_suggests_fine_thread_not_extra_width_for_thin_lettering():
     review = review_plan(plan, d, params)
     assert review["changes"].get("thread_weight") == 60
     assert "pull_compensation_mm" not in review["changes"]
+
+
+# ---------------------------------------------------------------- runs along a stroke
+
+def _curved_stroke():
+    """A C-shaped letter stroke, 1.8 mm wide (wide enough for a centre run under it)."""
+    return Point(10, 10).buffer(6.9, 64).difference(Point(10, 10).buffer(5.1, 64)).difference(box(10, 0, 20, 20))
+
+
+def test_run_along_a_line_does_not_follow_its_vertices():
+    # a curve drawn with a vertex every 0.05 mm: stitches by length, none of them short
+    wave = LineString([(i * 0.05, math.sin(i * 0.05)) for i in range(400)])
+    pts = gen.run_adaptive(wave, 2.0)
+    steps = [math.dist(a, b) for a, b in zip(pts, pts[1:])]
+    assert pts[0] == wave.coords[0] and math.dist(pts[-1], wave.coords[-1]) < 1e-6
+    assert min(steps) >= 1.0 - 1e-6 and max(steps) <= 2.0 + 1e-6
+    assert max(wave.distance(Point((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)) for a, b in zip(pts, pts[1:])) <= 0.16
+    # a tight circle: shorter stitches where it bends, still about 1 mm or more
+    ring = LineString(Point(0, 0).buffer(2, 64).exterior.coords)
+    steps = [math.dist(a, b) for a, b in zip(*(lambda p: (p, p[1:]))(gen.run_adaptive(ring, 2.5)))]
+    assert 0.9 <= min(steps) and max(steps) < 2.5
+    # shorter than two stitches: one stitch from end to end
+    assert gen.run_adaptive(LineString([(0, 0), (1.4, 0)]), 2.0) == [(0.0, 0.0), (1.4, 0.0)]
+    # a rest too short for a stitch is shared, not sewn as one long stitch
+    assert [round(math.dist(a, b), 1) for a, b in zip(*(lambda p: (p, p[1:]))(gen.run_adaptive(LineString([(0, 0), (2.9, 0)]), 2.0)))] == [1.5, 1.4]
+
+
+def test_foundation_under_a_curved_letter_stroke_has_no_short_stitches():
+    # the centre run used to take a stitch at every vertex of the stroke's centre line:
+    # a chain of 0.4 mm stitches along every curve (thread breaks under small lettering)
+    shape = _curved_stroke()
+    assert classify(DesignObject(0, shape), "auto", StitchParams())[0].method == "stroke"
+    plan = plan_stitches(Design(25, 25, [ColorLayer(0, (0, 0, 0), "Black")], [DesignObject(0, shape)]), StitchParams())
+    under = [r for b in plan.blocks for r in b.runs if r.kind == "underlay"]
+    assert under and sum(len(r.points) for r in under) >= 6
+    steps = [math.dist(a, b) for r in under for a, b in zip(r.points, r.points[1:])]
+    assert min(steps) >= 0.9  # about 1 mm or more; a rest shared at the end of a curve may be a little under
+    assert not [r for r in plan.risks if r["type"] == "short"]

@@ -26,7 +26,7 @@ import shapely
 from shapely.geometry import LineString, Point, Polygon
 
 from ..geometry import Pt, dist, iter_polygons, resample_line, subdivide
-from .generators import running
+from .generators import run_adaptive
 
 STROKE_METHODS = ("stroke", "dot")
 RES = 20.0  # px per mm for skeletons and the ink map (0.05 mm)
@@ -371,8 +371,13 @@ def satin_stroke(
     achieved = hl + hr
     if np.median(achieved) < limits.min_column_mm * 0.6:
         # cannot become a sewable column here: a bean (triple) stitch line keeps the stroke visible
-        return StrokeResult(running(stroke.line, max(1.2, limits.min_stitch_mm * 3), 3), "running",
-                            _spots(pts, np.ones(len(pts), bool)))
+        # (spaced by the line's length: a stitch at each of its close vertices, three times
+        # over, is where the thread breaks)
+        run = run_adaptive(stroke.line, max(1.2, limits.min_stitch_mm * 3))
+        bean = run[:1]
+        for a, b in zip(run, run[1:]):
+            bean.extend([b, a, b])
+        return StrokeResult(bean, "running", _spots(pts, np.ones(len(pts), bool)))
     narrow = achieved < limits.min_column_mm * 0.9
     if not stroke.closed:  # tips taper by nature: only the body of a stroke counts
         tip = max(2, int(math.ceil(limits.min_column_mm / max(spacing, 1e-6))))
@@ -410,7 +415,9 @@ def stroke_underlay(stroke: Stroke, poly: Polygon) -> list[Pt]:
     half = poly.boundary.distance(stroke.line.interpolate(0.5, normalized=True))
     if 2 * half < 1.5 or stroke.line.length < 1.0:
         return []
-    return resample_line(stroke.line, 2.0)
+    # by the line's length: its vertices are close together on curves, and a stitch at each
+    # of them would be a chain of very short stitches under the letter (thread breaks)
+    return run_adaptive(stroke.line, 2.0)
 
 
 # --------------------------------------------------------------------------- dots
