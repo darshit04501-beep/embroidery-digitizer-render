@@ -69,8 +69,8 @@ as sheets from the bottom bar. The layout plan and its findings are in `docs/EDI
   lettering colour sewn before a fill it borders). With two or more setting fixes among the important checks,
   *Fix all* applies them as one undo step.
   Fixes aim at the cause and settle: thread-break spots on thin parts of a fill (bars, posts) get *Sew thin parts as
-  satin* (smart direction) rather than a lighter satin, and *Thinner fill* for dense stitching never goes past the
-  fabric's standard fill gap, so a fix never opens gaps the fabric shows through.
+  satin* (**Thin parts as satin**, below) rather than a lighter satin, and *Thinner fill* for dense stitching never
+  goes past the fabric's standard fill gap, so a fix never opens gaps the fabric shows through.
   The server sends them as `checks` (code, severity, text, actions, change, resize, merge, order); `warnings` stays
   as plain text.
 * **Find a setting** (🔍 next to the preset, or `/`): filters the settings panel to the settings whose name or help
@@ -470,6 +470,17 @@ Rules:
 * A shape is only sewn as columns if they cover it (at most 6% left over after corner patches);
   otherwise it keeps the classic satin or fill.
 
+**Thin parts as satin** (`thin_satin`, off by default; Advanced > Satin width & compensation) is the narrow
+version for a filled shape with thin parts: window bars, posts, grid lines, thin stems. Fill rows can only
+cross a part that thin with very short stitches (ragged edges, thread breaks). With the option on, the
+parts up to 2.2 mm wide that grow out of or bridge the shape (`planner.thin_parts`) are sewn the way the
+usual rules sew a thin shape on its own (satin along their length, the lettering engine under 2 mm) and
+overlap the body by 0.5 mm; the rest of the shape stays one fill in its own direction. Unlike smart direction
+it changes nothing else: wide parts are not turned into satin. Corner slivers, short stubs and specks stay
+with the fill, shapes with a style chosen by hand are left alone, and with the option off (or a shape
+without thin parts) the stitching is byte-identical. The thread-break check offers it as its fix when most
+of its spots lie on such parts.
+
 The web UI explains every option in plain language: hover over, tap or focus the **?** next to it. All help
 text lives in `embroidery_app/static/help.js`.
 
@@ -494,7 +505,7 @@ embroidery_app/
     planner.py        classification, ordering, travel/jump/trim/lock assembly
     registry.py       stitch-method registry: name, flags, generator
     methods.py        the built-in methods (fill, satin, satin band/line, column, stroke, dot, running, outline)
-    strokes.py        small lettering: satin along each letter stroke
+    strokes.py        small lettering: satin along each letter stroke (its centre run is spaced by length, not by vertex)
     outlines.py       decorative outlines/borders: double run, backstitch, stemstitch, sculpture run, zigzag, E-stitch
     underlay.py       named foundation types
     fills.py          advanced fills: offset, spiral, contour, radial, shaded, stipple, maze, cross stitch

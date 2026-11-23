@@ -115,6 +115,7 @@ KEYS: dict[str, Key] = {
     "optimize": _BOOL_S,
     "vary_fill_angle": _BOOL_S,
     "smart_direction": _BOOL_S,
+    "thin_satin": _BOOL_S,
     "tie_stitches": _BOOL_S,
     "optimize_order": _BOOL_S,
     "trapunto": _BOOL_S,

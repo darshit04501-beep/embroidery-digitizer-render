@@ -563,6 +563,12 @@ const HELP = {
     why: "Shorter stitches follow curves more smoothly.",
     eg: "2.5 mm for most lines, 1.5–2 mm for small, tight curves – or turn on “Shorter stitches on tight curves”.",
   },
+  thin_satin: {
+    t: "Thin parts as satin",
+    what: "Where a filled shape has parts up to about 2 mm wide (window bars, posts, grid lines, thin stems), those parts are sewn as satin along their length. The rest of the shape stays a fill, and shapes with a stitch style chosen by hand are left alone.",
+    why: "Fill rows can only cross such a thin part with very short stitches: the edges look ragged and the thread may break. Satin along the part is how a digitizer sews it.",
+    eg: "Off by default. The check “Spots where the thread may break” offers it when the spots are on thin parts of a fill; check with a test sew-out.",
+  },
   running_curves: {
     t: "Shorter stitches on tight curves",
     what: "Outlines sewn as a running stitch get shorter stitches where they bend, so no stitch cuts across the curve by more than 0.15 mm; straight parts keep the outline stitch length. Stitches stay at least 1 mm long.",

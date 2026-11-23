@@ -1323,6 +1323,7 @@ const CHECKS = [
   ["underlay", "Foundation stitches (recommended)"],
   ["vary_fill_angle", "Change fill direction for each colour"],
   ["smart_direction", "Smart direction – best angle for each section"],
+  ["thin_satin", "Thin parts as satin (bars, posts, grid lines)"],
   ["tie_stitches", "Lock stitches at every thread cut"],
   ["optimize_order", "Smart sewing order (fewer, shorter jumps)"],
   ["knockdown", "Knockdown under small details (towels, fleece)"],
@@ -1352,7 +1353,7 @@ const isStyleParam = (k) => k in STYLE_PARAMS;
 const ADVANCED_GROUPS = [
   ["adv_foundation", "Foundation", ["fill_underlay", "satin_underlay", "underlay_spacing_mm"]],
   ["adv_length", "Stitch length & texture", ["fill_stitch_length_mm", "running_stitch_length_mm", "running_curves", "fill_pattern"]],
-  ["adv_satin", "Satin width & compensation", ["satin_max_width_mm", "push_compensation_mm", "pull_by_width"]],
+  ["adv_satin", "Satin width & compensation", ["satin_max_width_mm", "thin_satin", "push_compensation_mm", "pull_by_width"]],
   ["adv_order", "Sewing order & thread cuts", ["sew_order", "optimize_order", "travel_under", "trim_threshold_mm", "tie_stitches", "min_object_area_mm2"]],
   ["adv_effects", "Special effects", ["knockdown", "trapunto", "triple_run", "photo_stitch"]],
 ];

@@ -64,6 +64,13 @@ class _Item:
 STROKE_MAX_WIDTH_MM = 2.0
 CLASSIC_MIN_WIDTH_MM = 1.0  # from this width plain satin / fill sew a shape well too
 BAND_MIN_WIDTH_MM = 1.2  # thinner rings go to the stroke engine (widening, gap protection)
+# "Thin parts as satin" (thin_satin): parts of a filled shape up to this wide are sewn as satin
+# along their length instead of fill rows across them (which leave very short stitches). Just
+# above the stroke engine's widest stroke: from about 2 mm fill rows sew a part cleanly.
+THIN_PART_MAX_MM = 2.2
+THIN_PART_MIN_AREA_MM2 = 1.5  # smaller leftovers (corner slivers) stay with the fill
+THIN_PART_MAX_CONTACT = 0.3  # a thin part joins the body along a short neck, not along its length
+THIN_PART_MIN_ASPECT = 2.0  # ... and is at least this many times longer than wide
 
 
 def shape_params(obj: DesignObject, params: StitchParams) -> StitchParams:
@@ -215,8 +222,60 @@ def classify(obj: DesignObject, forced: str, params: StitchParams, satin_angle: 
                     angle = smart.refine_satin_angle(poly, angle)
                 items.append(_Item(-1, poly, "satin", satin_angle=angle if satin_angle is None else satin_angle))
                 continue
+        if params.thin_satin and forced == "auto" and satin_angle is None:
+            sections = thin_sections(obj, poly, params)
+            if sections:
+                items.extend(sections)
+                continue
         items.append(_Item(-1, poly, "fill"))
     return items
+
+
+def thin_parts(poly: Polygon, max_width: float = THIN_PART_MAX_MM) -> list[Polygon]:
+    """Parts of a shape up to ``max_width`` wide that grow out of (or bridge) wider parts:
+    window bars, posts, grid lines. What opening the shape with a disc of that width
+    removes, without rounded-off corners and slivers along curved edges (they touch the
+    body along most of their outline), specks and short stubs."""
+    r = max_width / 2.0
+    core = poly.buffer(-r)
+    if core.is_empty:
+        return []  # thin all over: no body to keep as fill
+    body = core.buffer(r * 1.02, join_style="mitre", mitre_limit=2.5).intersection(poly)
+    rest = poly.difference(body)
+    if rest.is_empty:
+        return []
+    near_body = body.buffer(0.05)
+    parts = []
+    for part in iter_polygons(rest):
+        if part.area < THIN_PART_MIN_AREA_MM2:
+            continue
+        if part.boundary.intersection(near_body).length > THIN_PART_MAX_CONTACT * part.length:
+            continue
+        width = st.small_stroke_width(part)
+        if part.area < THIN_PART_MIN_ASPECT * width * width:
+            continue
+        parts.append(part)
+    return parts
+
+
+def thin_sections(obj: DesignObject, poly: Polygon, params: StitchParams) -> list[_Item]:
+    """A filled shape with thin parts, as separately sewn sections: each thin part the
+    usual rules can sew without fill (satin along its length) gets that, overlapping the
+    body at the seam; the rest stays one fill. Empty when the shape has no such part -
+    it is then filled in one piece as usual."""
+    usual = replace(params, thin_satin=False)
+    kept: list[Polygon] = []
+    items: list[_Item] = []
+    for part in thin_parts(poly):
+        sewn = classify(DesignObject(obj.layer, smart.with_seam(part, poly)), "auto", usual)
+        if sewn and all(it.method != "fill" for it in sewn):
+            kept.append(part)
+            items.extend(sewn)
+    if not kept:
+        return []
+    body = poly.difference(shapely.union_all(kept))
+    bodies = [_Item(-1, b, "fill") for b in iter_polygons(body) if b.area >= params.min_object_area_mm2]
+    return bodies + items  # the body first, the thin parts on top of it
 
 
 SPLIT_SATIN_FROM_MM = 7.0  # satin rows longer than this are auto-split (Wilcom: 7 mm)

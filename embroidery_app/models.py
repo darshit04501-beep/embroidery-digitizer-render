@@ -522,6 +522,7 @@ class StitchParams:
     fill_angle: float = 45.0
     vary_fill_angle: bool = True  # rotate angle per layer for a richer look
     smart_direction: bool = False  # best direction for every section of the design (see stitch/smart.py)
+    thin_satin: bool = False  # thin parts of a filled shape (bars, posts, grids) as satin, the rest stays fill (planner.thin_sections)
     satin_spacing_mm: float = 0.40
     # wider columns become fill; satin stitches over max_stitch_mm (7) are auto-split
     satin_max_width_mm: float = 10.0

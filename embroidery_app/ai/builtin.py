@@ -35,7 +35,7 @@ STITCH_LIMITS: dict[str, tuple] = {
     "thread_weight": ("choice", THREAD_WEIGHTS),
 }
 # ... and what the built-in review's one-click fixes may change on top (never AI answers)
-REVIEW_LIMITS: dict[str, tuple] = {**STITCH_LIMITS, "smart_direction": (bool,)}
+REVIEW_LIMITS: dict[str, tuple] = {**STITCH_LIMITS, "thin_satin": (bool,)}
 
 
 def clamp_change(name: str, value, allowed: dict[str, tuple] = STITCH_LIMITS):
@@ -437,9 +437,10 @@ THIN_FILL_SHARE = 0.5  # from this share of the thread-break spots on thin parts
 
 
 def _spots_on_thin_fill(plan: StitchPlan, design: Design, params: StitchParams) -> int:
-    """How many short-stitch / stacked-hole spots lie where a fill is sewn now but smart direction
-    would sew satin: thin arms of a wider shape (window bars, posts, thin strokes), which fill rows
-    can only cross with very short stitches. Respects the styles chosen by hand (classify)."""
+    """How many short-stitch / stacked-hole spots lie where a fill is sewn now but "Thin parts as
+    satin" (thin_satin) would sew satin: thin parts of a wider shape (window bars, posts, grid
+    lines), which fill rows can only cross with very short stitches. Respects the styles chosen by
+    hand (classify)."""
     from dataclasses import replace
 
     from shapely.geometry import Point
@@ -447,9 +448,9 @@ def _spots_on_thin_fill(plan: StitchPlan, design: Design, params: StitchParams) 
     from ..stitch.planner import classify, resolve_settings
 
     spots = [Point(r["x"], r["y"]) for r in plan.risks if r["type"] in ("short", "stack")]
-    if not spots or params.smart_direction:
+    if not spots or params.thin_satin:
         return 0
-    smart = replace(params, smart_direction=True)
+    thin = replace(params, thin_satin=True)
     positions = {l.index: i for i, l in enumerate(l for l in design.layers if l.enabled)}
     found = 0
     for obj in design.objects:
@@ -466,7 +467,7 @@ def _spots_on_thin_fill(plan: StitchPlan, design: Design, params: StitchParams) 
         now = [it for it in classify(obj, forced, params, satin_angle) if it.method == "fill"]
         if not now:
             continue
-        then = [it for it in classify(obj, forced, smart, satin_angle) if it.method != "fill"]
+        then = [it for it in classify(obj, forced, thin, satin_angle) if it.method != "fill"]
         found += sum(1 for s in near
                      if any(it.geom.distance(s) <= SPOT_REACH_MM for it in now)
                      and any(it.geom.distance(s) <= SPOT_REACH_MM for it in then))
@@ -572,8 +573,8 @@ def review_plan(plan: StitchPlan, design: Design, params: StitchParams) -> dict:
             # fill rows crossing thin parts: a lighter satin would not touch them (and only opens gaps)
             add("high", "Spots where the thread may break",
                 f"{n} spot(s) have very short stitches, mostly where fill rows cross thin parts of a shape (bars, "
-                "posts, thin strokes). Sewing those parts as satin columns (smart direction) avoids them; see the "
-                "Machine check view.", smart_direction=True, code="thread_break", fix="Sew thin parts as satin")
+                "posts, grid lines). Sewing only those parts as satin avoids them, the rest of the shape stays "
+                "as it is; see the Machine check view.", thin_satin=True, code="thread_break", fix="Sew thin parts as satin")
         else:
             add("high", "Spots where the thread may break",
                 f"{n} spot(s) have very short stitches or hit one needle hole many times. Turning on smart stitch "

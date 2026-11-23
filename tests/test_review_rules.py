@@ -97,11 +97,11 @@ def test_thread_break_on_thin_parts_of_a_fill_suggests_satin_for_them():
                     if i["code"] == "thread_break")
 
     fix = issue(StitchParams(), on_bar)
-    assert fix["change"] == {"smart_direction": True} and fix["fix"] == "Sew thin parts as satin"
+    assert fix["change"] == {"thin_satin": True} and fix["fix"] == "Sew thin parts as satin"
     # not where the spots are: the earlier suggestion
     assert issue(StitchParams(), in_body)["change"] == {"satin_spacing_mm": 0.45}
-    # smart direction already on: nothing to switch on
-    assert "smart_direction" not in issue(StitchParams(smart_direction=True), on_bar).get("change", {})
+    # already on: nothing to switch on
+    assert "thin_satin" not in issue(StitchParams(thin_satin=True), on_bar).get("change", {})
     # fill chosen by hand for the shape: its style is respected
     by_hand = Design(30, 50, [ColorLayer(0, (10, 20, 80), "navy")], [DesignObject(0, shape, stitch_type="fill")])
     assert issue(StitchParams(), on_bar, by_hand)["change"] == {"satin_spacing_mm": 0.45}
@@ -109,11 +109,42 @@ def test_thread_break_on_thin_parts_of_a_fill_suggests_satin_for_them():
     assert issue(StitchParams(optimize=False), on_bar)["change"] == {"optimize": True}
 
 
-def test_only_the_built_in_review_may_switch_smart_direction():
+def test_only_the_built_in_review_may_switch_thin_parts_to_satin():
     from embroidery_app.ai.builtin import REVIEW_LIMITS, clamp_change
-    assert clamp_change("smart_direction", True) is None  # AI answers: not a setting they may change
-    assert clamp_change("smart_direction", True, REVIEW_LIMITS) is True
-    assert clamp_change("smart_direction", "yes", REVIEW_LIMITS) is None
+    assert clamp_change("thin_satin", True) is None  # AI answers: not a setting they may change
+    assert clamp_change("thin_satin", True, REVIEW_LIMITS) is True
+    assert clamp_change("thin_satin", "yes", REVIEW_LIMITS) is None
+
+
+def test_thin_parts_as_satin_is_off_by_default_and_changes_only_shapes_with_thin_parts():
+    from embroidery_app.stitch.planner import classify, thin_parts
+    shape, bars = _ladder()
+    layer = [ColorLayer(0, (10, 20, 80), "navy")]
+    d = Design(30, 50, layer, [DesignObject(0, shape)])
+    assert not StitchParams().thin_satin
+    off, on = plan_stitches(d, StitchParams()), plan_stitches(d, StitchParams(thin_satin=True))
+    assert {k for *_, k in off.ops} >= {"fill"} and "satin" not in {k for *_, k in off.ops}
+    # on: every bar is sewn as satin along its length, the body stays a fill
+    items = classify(d.objects[0], "auto", StitchParams(thin_satin=True))
+    fills = [it for it in items if it.method == "fill"]
+    others = [it for it in items if it.method != "fill"]
+    assert fills and others and max(it.geom.area for it in fills) > 300
+    assert all(any(it.geom.buffer(0.3).contains(b.centroid) for it in others) for b in bars)
+    assert all(not it.geom.contains(Point(15, 25)) for it in others)  # the body is not satin
+    assert "satin" in {k for *_, k in on.ops}
+    # nothing thin: identical stitches with the option on
+    plain = Design(30, 50, layer, [DesignObject(0, box(5, 5, 25, 45)), DesignObject(0, box(27, 5, 29, 45))])
+    assert plan_stitches(plain, StitchParams()).ops == plan_stitches(plain, StitchParams(thin_satin=True)).ops
+    assert thin_parts(box(5, 5, 25, 45)) == [] and thin_parts(box(27, 5, 28, 45)) == []  # thin all over: no body
+    # a style chosen by hand is kept
+    by_hand = Design(30, 50, layer, [DesignObject(0, shape, stitch_type="fill")])
+    assert plan_stitches(by_hand, StitchParams()).ops == plan_stitches(by_hand, StitchParams(thin_satin=True)).ops
+
+
+def test_thin_parts_as_satin_is_a_preset_setting():
+    from embroidery_app import presets
+    sec, dropped = presets.clean({"stitch": {"thin_satin": True}})
+    assert not dropped and sec["stitch"] == {"thin_satin": True}
 
 
 def test_sewing_order_off_with_many_cuts():
