@@ -891,8 +891,8 @@ const HELP = {
   },
   check_coverage_thin: {
     t: "Thin coverage",
-    what: "Fill rows far apart.",
-    why: "The fabric shows through, mostly on contrasting colours; a smaller fill gap covers it.",
+    what: "Fill rows or satin stitches further apart than the fabric's standard gap (with fine 60 wt thread, its own closer satin gap).",
+    why: "The fabric shows through, mostly on contrasting colours; a smaller gap covers it. The fix goes one step at a time and never closer than the standard. Just past the standard (as the Lightweight preset sets it) it is only noted in Check my stitches.",
   },
   check_underlay_off: {
     t: "Foundation stitches are off",

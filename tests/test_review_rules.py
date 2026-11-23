@@ -197,3 +197,27 @@ def test_thread_break_and_dense_spot_fixes_stop_at_the_standard_gap():
     assert thread_break(StitchParams(fill_spacing_mm=0.3), dense)["change"] == {"fill_spacing_mm": 0.35}
     assert "change" not in thread_break(StitchParams(), dense)
     assert "change" not in thread_break(StitchParams(fabric="cap", fill_spacing_mm=0.38), dense)
+
+
+def test_thin_coverage_is_judged_by_the_gap_not_by_stitches_per_cm2():
+    from embroidery_app import presets
+    # a detailed design has many stitches per cm² whatever the gap: the gap itself decides
+    d = _design(DesignObject(0, box(5, 5, 40, 30)), DesignObject(0, box(45, 5, 48, 30)))
+
+    def coverage(p, stitches=3000):
+        found = [i for i in review_plan(_plan_with(d, p, stitches), d, p)["issues"] if i["code"] == "coverage_thin"]
+        return found[0] if found else None
+
+    assert coverage(StitchParams()) is None and coverage(StitchParams(fill_spacing_mm=0.45)) is None
+    # just past the standard (the Lightweight preset's 0.5): noted, low (Check my stitches only)
+    light = StitchParams.from_dict(next(b for b in presets.BUILTINS if b.id == "lightweight").sections["stitch"])
+    noted = coverage(light)
+    assert noted["severity"] == "low" and noted["change"] == {"fill_spacing_mm": 0.45}
+    # clearly past it: a Check; satin too, one step each, never closer than the standard
+    gaps = coverage(StitchParams(fill_spacing_mm=0.6, satin_spacing_mm=0.55))
+    assert gaps["severity"] == "medium"
+    assert gaps["change"] == {"fill_spacing_mm": 0.55, "satin_spacing_mm": 0.5}
+    assert gaps["fix"] == "Denser fill (0.55 mm gap) · Denser satin (0.5 mm gap)"
+    assert coverage(StitchParams(fill_spacing_mm=0.5, fabric="denim")) is None  # denim's standard is 0.45
+    # fine 60 wt thread: its own satin standard (0.35)
+    assert coverage(StitchParams(thread_weight=60, satin_spacing_mm=0.45))["change"] == {"satin_spacing_mm": 0.4}

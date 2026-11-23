@@ -444,6 +444,8 @@ def _standard_satin_spacing(params: StitchParams) -> float:
     return float(get_fabric(params.fabric).settings.get("satin_spacing_mm", StitchParams().satin_spacing_mm))
 
 
+COVERAGE_OPEN_MM = 0.1  # this much more open than the standard gap: noted (Check my stitches)
+COVERAGE_GAPS_MM = 0.15  # ... this much: gaps likely (a Check)
 SPOT_REACH_MM = 0.3  # a Machine check spot (the middle of its short stitches) belongs to shapes this close
 THIN_FILL_SHARE = 0.5  # "Thin parts as satin" is the fix when it removes at least this share of the spots
 _THIN_TRIALS: dict[str, tuple[int, int]] = {}  # trial results by shapes + settings (the review runs after every stitch)
@@ -548,9 +550,24 @@ def review_plan(plan: StitchPlan, design: Design, params: StitchParams) -> dict:
         add("high", "Very dense stitching",
             f"About {density:.0f} stitches per cm² - the embroidery may be stiff and pucker the fabric.",
             fill_spacing_mm=min(params.fill_spacing_mm + 0.05, standard_fill), code="density_high", fix="Thinner fill ({fill_spacing_mm} mm gap)")
-    elif 0 < density < 35 and params.fill_spacing_mm >= 0.5:
-        add("medium", "Thin coverage", "Fill rows are far apart - fabric may show through on contrasting colours.",
-            fill_spacing_mm=params.fill_spacing_mm - 0.05, code="coverage_thin", fix="Denser fill ({fill_spacing_mm} mm gap)")
+    # Too open: judged by the gap itself (stitches per cm² stay high on detailed logos whatever the
+    # gap). Just past the standard it is a choice (the Lightweight preset): only in Check my stitches;
+    # clearly past it, a Check. The fix goes one step closer, never closer than the standard.
+    kinds = {r.kind for b in plan.blocks for r in b.runs}
+    open_fill = "fill" in kinds and params.fill_spacing_mm >= standard_fill + COVERAGE_OPEN_MM - 1e-9
+    standard_satin = _standard_satin_spacing(params)
+    open_satin = "satin" in kinds and params.satin_spacing_mm >= standard_satin + COVERAGE_OPEN_MM - 1e-9
+    if open_fill or open_satin:
+        worst = max(params.fill_spacing_mm - standard_fill if open_fill else 0.0,
+                    params.satin_spacing_mm - standard_satin if open_satin else 0.0)
+        what = " and ".join(w for w, on in (("fill rows", open_fill), ("satin stitches", open_satin)) if on)
+        change = {**({"fill_spacing_mm": max(params.fill_spacing_mm - 0.05, standard_fill)} if open_fill else {}),
+                  **({"satin_spacing_mm": max(params.satin_spacing_mm - 0.05, standard_satin)} if open_satin else {})}
+        fix = " · ".join(f for f, on in (("Denser fill ({fill_spacing_mm} mm gap)", open_fill),
+                                         ("Denser satin ({satin_spacing_mm} mm gap)", open_satin)) if on)
+        add("medium" if worst >= COVERAGE_GAPS_MM - 1e-9 else "low", "Thin coverage",
+            f"The {what} are further apart than this fabric's standard - the fabric may show through, mostly on "
+            "contrasting colours.", code="coverage_thin", fix=fix, **change)
 
     if not params.underlay and area_mm2 > 200:
         add("high", "Foundation stitches are off",

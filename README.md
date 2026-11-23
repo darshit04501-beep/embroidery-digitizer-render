@@ -73,7 +73,10 @@ as sheets from the bottom bar. The layout plan and its findings are in `docs/EDI
   really removes at least half of the spots (a trial of just those shapes, cached). *Lighter satin* and *Thinner
   fill* go one step at a time and never past the standard gap (the fabric's; 0.35 mm satin with fine 60 wt
   thread), so *Fix all* settles and never opens gaps the fabric shows through; at the standard the check stays,
-  with *Show me*.
+  with *Show me*. *Thin coverage* is judged by the gaps themselves (fill and satin): 0.1 mm more open than the
+  standard is noted in *Check my stitches* (the Lightweight preset), 0.15 mm or more is a Check with *Denser fill* /
+  *Denser satin*. The Machine check measures the stitches as planned, not as rounded to the file's 0.1 mm: rounded,
+  ordinary 0.4 mm row turns read as 0.3 mm and every design would be flagged.
   The server sends them as `checks` (code, severity, text, actions, change, resize, merge, order); `warnings` stays
   as plain text.
 * **Find a setting** (🔍 next to the preset, or `/`): filters the settings panel to the settings whose name or help
