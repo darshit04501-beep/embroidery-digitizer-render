@@ -100,6 +100,25 @@ def test_band_outline_uses_centreline_satin():
     assert sum(r > 19 for r in radii) > len(pts) * 0.4 and sum(r < 18 for r in radii) > len(pts) * 0.4
 
 
+def test_ring_with_a_tail_is_not_a_band_and_is_sewn_whole():
+    # like the Arabic letter meem: a loop with a stem growing out of it. A band satin follows the
+    # loop only and left the stem without a single stitch; the whole letter must be sewn.
+    ring = Point(0, 0).buffer(3.5).difference(Point(0, 0).buffer(1.7))
+    stem = box(-3.5, 0, -1.7, 9)
+    meem = ring.union(stem)
+    assert len(meem.interiors) == 1
+    assert gen.band_centerline(meem) is None
+    items = classify(DesignObject(0, meem), "auto", StitchParams())
+    assert items and all(it.method != "satin_band" for it in items)
+    plan = plan_stitches(Design(20, 20, [ColorLayer(0, (0, 0, 0), "Black")], [DesignObject(0, meem)]), StitchParams())
+    in_stem = [y for cmd, x, y, kind in plan.ops
+               if cmd == STITCH and kind not in ("travel", "underlay") and stem.buffer(0.3).contains(Point(x, y))]
+    assert max(in_stem) > 8.0 and sum(y > 4.5 for y in in_stem) >= 8  # stitched down to the far end of the stem
+    # a clean ring of the same size is still sewn as a band
+    assert gen.band_centerline(ring) is not None
+    assert classify(DesignObject(0, ring), "auto", StitchParams())[0].method == "satin_band"
+
+
 def test_band_closing_stitch_at_a_corner_is_split_like_the_others():
     # a 10 mm square frame, satin allowed up to 12 mm wide: the stitch that closes the
     # loop crosses a corner diagonally (14 mm) and must be split like the others

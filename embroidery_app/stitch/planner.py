@@ -160,6 +160,8 @@ def classify(obj: DesignObject, forced: str, params: StitchParams, satin_angle: 
             items.append(_Item(-1, poly, "fill"))
             continue
         narrow = poly.buffer(-params.satin_max_width_mm / 2).is_empty
+        # a clean ring (badge border, letter o) sews as satin along its centre line
+        centre = gen.band_centerline(poly) if narrow and len(poly.interiors) == 1 else None
         if forced == "lettering":
             # chosen by the user: follow the strokes whenever the shape can be sewn that way
             limits = st.thread_limits(params.thread_weight, params.satin_min_width_mm)
@@ -184,7 +186,7 @@ def classify(obj: DesignObject, forced: str, params: StitchParams, satin_angle: 
                 continue
             width = st.small_stroke_width(poly)
             # clean rings already sewable as they are keep the band satin (below)
-            band_ok = len(poly.interiors) == 1 and width >= BAND_MIN_WIDTH_MM
+            band_ok = centre is not None and width >= BAND_MIN_WIDTH_MM
             if (
                 narrow and width < STROKE_MAX_WIDTH_MM and not band_ok and st.fits_stroke_engine(poly)
                 # compact blobs (e.g. letter counters) are not strokes; thinner than a sewable
@@ -195,11 +197,9 @@ def classify(obj: DesignObject, forced: str, params: StitchParams, satin_angle: 
             ):
                 items.append(_Item(-1, poly, "stroke"))
                 continue
-        if narrow and len(poly.interiors) == 1:
-            centre = gen.band_centerline(poly)
-            if centre is not None:
-                items.append(_Item(-1, poly, "satin_band", centre=centre))
-                continue
+        if centre is not None:
+            items.append(_Item(-1, poly, "satin_band", centre=centre))
+            continue
         if smart_auto and narrow and _column_shape(poly):
             # satin that follows the section's centre line, whatever its width and curve
             items.append(_Item(-1, poly, "column"))

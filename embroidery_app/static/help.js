@@ -880,8 +880,8 @@ const HELP = {
   },
   check_density_high: {
     t: "Very dense stitching",
-    what: "More stitches per cm² than the fabric takes comfortably.",
-    why: "Dense embroidery is stiff and puckers the fabric; a slightly larger fill gap fixes it.",
+    what: "More stitches per cm² than the fabric takes comfortably, with a fill closer than the fabric's standard gap.",
+    why: "Dense embroidery is stiff and puckers the fabric; a slightly larger fill gap fixes it. The fix never goes past the fabric's standard gap, so the fabric does not show through.",
   },
   check_coverage_thin: {
     t: "Thin coverage",

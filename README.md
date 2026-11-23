@@ -68,6 +68,9 @@ as sheets from the bottom bar. The layout plan and its findings are in `docs/EDI
   *Merge them* (two colours that match the same thread of the chosen brand) and *Sew … after …* (an outline or
   lettering colour sewn before a fill it borders). With two or more setting fixes among the important checks,
   *Fix all* applies them as one undo step.
+  Fixes aim at the cause and settle: thread-break spots on thin parts of a fill (bars, posts) get *Sew thin parts as
+  satin* (smart direction) rather than a lighter satin, and *Thinner fill* for dense stitching never goes past the
+  fabric's standard fill gap, so a fix never opens gaps the fabric shows through.
   The server sends them as `checks` (code, severity, text, actions, change, resize, merge, order); `warnings` stays
   as plain text.
 * **Find a setting** (🔍 next to the preset, or `/`): filters the settings panel to the settings whose name or help
@@ -395,7 +398,8 @@ pipeline is fast (≈1 s per design), free, offline and repeatable.
    *between* pieces (< 0.2 mm) are bridged, never across another color. Outlines and holes stay exact,
    so a merged color stitches exactly like artwork drawn in one solid color.
 1. **Classification** (per object, or forced per color):
-   * ring-shaped band (outline, border) → **satin along its centerline**, adapting to the local width
+   * ring-shaped band (outline, border) → **satin along its centerline**, adapting to the local width; a ring with
+     a part the band cannot reach (a tail or stem, e.g. the Arabic م) is not a band and goes on to the next rules
    * straight-ish narrow column (≤ max satin width) → **satin** at the angle with the shortest rows
    * wide or irregular shapes → **tatami fill** (brick-offset penetrations, angle varied per color)
    * SVG strokes: < 1 mm → **running** (optional triple/bean), 1–7 mm → **satin along the path**, wider → fill

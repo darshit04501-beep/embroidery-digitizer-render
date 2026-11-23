@@ -34,11 +34,13 @@ STITCH_LIMITS: dict[str, tuple] = {
     "knockdown": (bool,),
     "thread_weight": ("choice", THREAD_WEIGHTS),
 }
+# ... and what the built-in review's one-click fixes may change on top (never AI answers)
+REVIEW_LIMITS: dict[str, tuple] = {**STITCH_LIMITS, "smart_direction": (bool,)}
 
 
-def clamp_change(name: str, value):
+def clamp_change(name: str, value, allowed: dict[str, tuple] = STITCH_LIMITS):
     """Validated value for a stitch setting, or None when invalid."""
-    limits = STITCH_LIMITS.get(name)
+    limits = allowed.get(name)
     if limits is None:
         return None
     if limits == (bool,):
@@ -423,6 +425,54 @@ def _keep_area(smallest: float, params: StitchParams) -> float | None:
     return value if value < params.min_object_area_mm2 else None
 
 
+def _standard_fill_spacing(params: StitchParams) -> float:
+    """The fill gap the chosen fabric is sewn with by default (fabrics.py; "general" = 0.40 mm)."""
+    from ..fabrics import get_fabric
+
+    return float(get_fabric(params.fabric).settings.get("fill_spacing_mm", StitchParams().fill_spacing_mm))
+
+
+SPOT_REACH_MM = 0.3  # a Machine check spot (the middle of its short stitches) belongs to shapes this close
+THIN_FILL_SHARE = 0.5  # from this share of the thread-break spots on thin parts of fills, satin is the fix
+
+
+def _spots_on_thin_fill(plan: StitchPlan, design: Design, params: StitchParams) -> int:
+    """How many short-stitch / stacked-hole spots lie where a fill is sewn now but smart direction
+    would sew satin: thin arms of a wider shape (window bars, posts, thin strokes), which fill rows
+    can only cross with very short stitches. Respects the styles chosen by hand (classify)."""
+    from dataclasses import replace
+
+    from shapely.geometry import Point
+
+    from ..stitch.planner import classify, resolve_settings
+
+    spots = [Point(r["x"], r["y"]) for r in plan.risks if r["type"] in ("short", "stack")]
+    if not spots or params.smart_direction:
+        return 0
+    smart = replace(params, smart_direction=True)
+    positions = {l.index: i for i, l in enumerate(l for l in design.layers if l.enabled)}
+    found = 0
+    for obj in design.objects:
+        if not spots:
+            break
+        if obj.kind != "area" or not obj.enabled or obj.layer not in positions:
+            continue
+        near = [s for s in spots if obj.geometry.distance(s) <= SPOT_REACH_MM]
+        if not near:
+            continue
+        spots = [s for s in spots if s not in near]  # each spot is counted once
+        layer = design.layer(obj.layer)
+        forced, _, satin_angle = resolve_settings(obj, layer, positions[obj.layer], params)
+        now = [it for it in classify(obj, forced, params, satin_angle) if it.method == "fill"]
+        if not now:
+            continue
+        then = [it for it in classify(obj, forced, smart, satin_angle) if it.method != "fill"]
+        found += sum(1 for s in near
+                     if any(it.geom.distance(s) <= SPOT_REACH_MM for it in now)
+                     and any(it.geom.distance(s) <= SPOT_REACH_MM for it in then))
+    return found
+
+
 def review_plan(plan: StitchPlan, design: Design, params: StitchParams) -> dict:
     from ..stitch.safety import summarize_risks
 
@@ -441,7 +491,7 @@ def review_plan(plan: StitchPlan, design: Design, params: StitchParams) -> dict:
         issue = {"severity": severity, "title": title, "detail": detail, "code": code}
         own = {}
         for k, v in change.items():
-            v = clamp_change(k, v)
+            v = clamp_change(k, v, REVIEW_LIMITS)
             if v is not None and v != getattr(params, k, None):
                 changes[k] = v
                 own[k] = v
@@ -455,10 +505,14 @@ def review_plan(plan: StitchPlan, design: Design, params: StitchParams) -> dict:
         issues.append(issue)
 
     density = stats["stitches"] / (area_mm2 / 100) if area_mm2 > 50 else 0
-    if density > 140:
+    # Stitches per cm² also grow with detail (edges, turns, foundation of small shapes), which a
+    # thinner fill does not change: a fill already as open as the fabric's standard is left alone
+    # (more open would let the fabric show through). Real hard spots are the Machine check's "dense".
+    standard_fill = _standard_fill_spacing(params)
+    if density > 140 and params.fill_spacing_mm < standard_fill - 1e-9:
         add("high", "Very dense stitching",
             f"About {density:.0f} stitches per cm² - the embroidery may be stiff and pucker the fabric.",
-            fill_spacing_mm=params.fill_spacing_mm + 0.05, code="density_high", fix="Thinner fill ({fill_spacing_mm} mm gap)")
+            fill_spacing_mm=min(params.fill_spacing_mm + 0.05, standard_fill), code="density_high", fix="Thinner fill ({fill_spacing_mm} mm gap)")
     elif 0 < density < 35 and params.fill_spacing_mm >= 0.5:
         add("medium", "Thin coverage", "Fill rows are far apart - fabric may show through on contrasting colours.",
             fill_spacing_mm=params.fill_spacing_mm - 0.05, code="coverage_thin", fix="Denser fill ({fill_spacing_mm} mm gap)")
@@ -514,10 +568,17 @@ def review_plan(plan: StitchPlan, design: Design, params: StitchParams) -> dict:
             fix="Closer satin ({satin_spacing_mm} mm)")
     if risk.get("stack") or risk.get("short"):
         n = risk.get("stack", 0) + risk.get("short", 0)
-        add("high", "Spots where the thread may break",
-            f"{n} spot(s) have very short stitches or hit one needle hole many times. Turning on smart stitch "
-            "reduction or a slightly lighter thickness helps; see the Machine check view.",
-            **({"optimize": True} if not params.optimize else {"satin_spacing_mm": params.satin_spacing_mm + 0.05}), code="thread_break", fix=("Turn on smart stitch reduction" if not params.optimize else "Lighter satin ({satin_spacing_mm} mm gap)"))
+        if params.optimize and _spots_on_thin_fill(plan, design, params) >= THIN_FILL_SHARE * n:
+            # fill rows crossing thin parts: a lighter satin would not touch them (and only opens gaps)
+            add("high", "Spots where the thread may break",
+                f"{n} spot(s) have very short stitches, mostly where fill rows cross thin parts of a shape (bars, "
+                "posts, thin strokes). Sewing those parts as satin columns (smart direction) avoids them; see the "
+                "Machine check view.", smart_direction=True, code="thread_break", fix="Sew thin parts as satin")
+        else:
+            add("high", "Spots where the thread may break",
+                f"{n} spot(s) have very short stitches or hit one needle hole many times. Turning on smart stitch "
+                "reduction or a slightly lighter thickness helps; see the Machine check view.",
+                **({"optimize": True} if not params.optimize else {"satin_spacing_mm": params.satin_spacing_mm + 0.05}), code="thread_break", fix=("Turn on smart stitch reduction" if not params.optimize else "Lighter satin ({satin_spacing_mm} mm gap)"))
     if risk.get("dense"):
         add("medium", "Very dense spots",
             f"{risk['dense']} small area(s) get more stitches than the fabric can take (hard spots, needle holes). "

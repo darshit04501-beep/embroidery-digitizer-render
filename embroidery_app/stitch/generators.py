@@ -280,9 +280,15 @@ def satin_line(
     return out
 
 
+BAND_REACH = 1.0  # a band's satin reaches about half its width from the centre line: this many average widths is ample
+BAND_MAX_UNCOVERED = 0.05  # more of the shape out of reach = not a clean band (a ring with a tail, e.g. the Arabic م)
+
+
 def band_centerline(poly: Polygon) -> LineString | None:
     """Closed centreline of a ring-shaped band (polygon with exactly one hole),
-    e.g. a badge border or circle outline. None if the shape is not a clean band."""
+    e.g. a badge border or circle outline. None if the shape is not a clean band:
+    a ring with a part sticking out (a tail, a stem) would be sewn around the ring
+    only, leaving that part without stitches."""
     if len(poly.interiors) != 1:
         return None
     width = 2 * poly.area / max(poly.length, 1e-6)
@@ -301,7 +307,10 @@ def band_centerline(poly: Polygon) -> LineString | None:
     if len(mid) < 4:
         return None
     mid.append(mid[0])
-    return LineString(mid).simplify(0.05)
+    centre = LineString(mid).simplify(0.05)
+    if poly.difference(centre.buffer(width * BAND_REACH)).area > BAND_MAX_UNCOVERED * poly.area:
+        return None
+    return centre
 
 
 def satin_band(poly: Polygon, centre: LineString, spacing: float, pull: float, start: Pt, max_stitch: float = 7.0) -> list[Pt]:
