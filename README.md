@@ -24,6 +24,17 @@ pytest                            # pipeline, exports, API, editing, AI (mocked)
                                   # property tests on random shapes (HYPOTHESIS_PROFILE=deep for a longer search)
 ```
 
+**Deploy on Render Free:** In a Hobby workspace, choose **New > Blueprint**, connect your GitHub
+copy of this project, and review the single Free Docker web service. Enter the Super Admin email
+and password (at least 10 characters) in the Render dashboard. Render generates the app secret.
+Proceed only if the plan is Free and the account can continue without a payment method.
+
+The Dockerfile uses Python 3.12, the original requirements, a non-root user and one Uvicorn worker.
+It listens on `PORT` (default 10000). The Blueprint enables secure cookies and stores SQLite and
+projects in `/tmp/data`. Download finished designs before the service sleeps. Sleep, restart or
+redeploy clears local data, including sessions and added accounts. The configured Super Admin
+is created again on startup.
+
 **Deploy to AWS EC2 with GitHub Actions** (deploys on version tags only): see [deploy/ec2/README.md](deploy/ec2/README.md).
 
 **Sign in:** set `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_PASSWORD` (in `.env`, copy `.env.example`) before the first

@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: embroidery-digitizer
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/config
+    envVars:
+      - key: SUPER_ADMIN_EMAIL
+        sync: false
+      - key: SUPER_ADMIN_PASSWORD
+        sync: false
+      - key: APP_SECRET_KEY
+        generateValue: true
+      - key: DATA_DIR
+        value: /tmp/data
+      - key: COOKIE_SECURE
+        value: "1"
+      - key: AI_ALLOW_PRIVATE_ENDPOINTS
+        value: "0"
